@@ -1,0 +1,12 @@
+$ python export_cmd.py "SELECT emp_name, dept_id, salary FROM employees ORDER BY salary DESC LIMIT 5" -f csv
+
+[执行] SELECT emp_name, dept_id, salary FROM employees ORDER BY salary DESC LIMIT 5
+[完成] 已导出 CSV 文件: C:/Users/ZhuanZ（无密码）/WorkBuddy/2026-08-19-11-38-12/QueryPilot/data/_demo.csv (147 字节)
+
+--- 生成的 CSV 内容（Excel 打开中文不乱码）---
+﻿emp_name,dept_id,salary
+贾迎春,D01,31645.32
+许文强,D02,30973.11
+钟跃民,D02,29915.27
+卢俊义,D03,29250.84
+田家乐,D04,29232.4

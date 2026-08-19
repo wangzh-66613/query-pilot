@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QueryPilot · 数据库查询工具</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1b2129; --border:#2d3440;
+    --text:#e6edf3; --muted:#8b949e; --accent:#4f8cff; --accent2:#2ea043;
+    --warn:#d29922; --danger:#f85149; --chip:#21262d;
+    --mono:"JetBrains Mono","Fira Code",Consolas,"Courier New",monospace;
+    --radius:8px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* ===== Header ===== */
+  header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--border)}
+  .logo{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700}
+  .logo .mark{width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,var(--accent),#8a5cff);display:flex;align-items:center;justify-content:center;font-size:16px}
+  .logo small{color:var(--muted);font-weight:400;font-size:12px}
+  .health{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--danger)}
+  .dot.on{background:var(--accent2);box-shadow:0 0 8px var(--accent2)}
+
+  /* ===== Layout ===== */
+  .layout{flex:1;display:flex;overflow:hidden}
+  aside{width:250px;background:var(--panel);border-right:1px solid var(--border);overflow-y:auto;padding:14px}
+  aside h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:10px}
+  .tbl{margin-bottom:14px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+  .tbl .tname{background:var(--panel2);padding:8px 10px;font-family:var(--mono);font-size:13px;color:var(--accent);cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+  .tbl .tname:hover{background:#232a35}
+  .tbl .cols{padding:4px 10px 8px}
+  .tbl .col{font-family:var(--mono);font-size:12px;color:var(--muted);padding:2px 0;display:flex;justify-content:space-between}
+  .tbl .col .pk{color:var(--warn);font-size:10px}
+
+  main{flex:1;display:flex;flex-direction:column;overflow:hidden;padding:16px;gap:14px}
+
+  /* ===== NL input ===== */
+  .nl{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+  .nl label{font-size:12px;color:var(--accent);font-weight:600;letter-spacing:.5px;display:flex;align-items:center;gap:6px;margin-bottom:8px}
+  .nl .row{display:flex;gap:10px}
+  .nl input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px 12px;color:var(--text);font-size:14px}
+  .nl input:focus{outline:none;border-color:var(--accent)}
+  .nl .hint{font-size:11px;color:var(--muted);margin-top:6px}
+
+  /* ===== Editor card ===== */
+  .editor-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;min-height:170px}
+  .card-head{display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);gap:10px}
+  .card-head .title{font-size:12px;letter-spacing:1px;color:var(--muted);font-weight:600}
+  .card-head .actions{margin-left:auto;display:flex;gap:10px}
+  textarea#sql{flex:1;background:transparent;border:none;resize:none;padding:14px;color:var(--text);font-family:var(--mono);font-size:14px;line-height:1.6;min-height:100px}
+  textarea#sql:focus{outline:none}
+
+  /* ===== Buttons ===== */
+  .btn{border:none;border-radius:6px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:filter .15s,transform .05s;color:#fff}
+  .btn:active{transform:translateY(1px)}
+  .btn:hover{filter:brightness(1.15)}
+  .btn.primary{background:var(--accent)}
+  .btn.success{background:var(--accent2)}
+  .btn.ghost{background:var(--chip);color:var(--text);border:1px solid var(--border)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+
+  .dropdown{position:relative}
+  .menu{position:absolute;top:calc(100% + 6px);right:0;background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);min-width:200px;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none;z-index:50;overflow:hidden}
+  .menu.open{display:block}
+  .menu button{width:100%;text-align:left;background:none;border:none;color:var(--text);padding:10px 14px;font-size:13px;cursor:pointer;display:flex;gap:8px;align-items:center}
+  .menu button:hover{background:#232a35}
+  .menu .sep{height:1px;background:var(--border);margin:4px 0}
+
+  /* ===== Result ===== */
+  .result-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0}
+  .statusbar{padding:8px 14px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);display:flex;gap:16px;align-items:center}
+  .statusbar .chip{background:var(--chip);padding:2px 8px;border-radius:12px;font-family:var(--mono)}
+  .table-wrap{flex:1;overflow:auto;min-height:0}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  thead th{position:sticky;top:0;background:var(--panel2);color:var(--accent);font-family:var(--mono);font-size:12px;text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;z-index:2}
+  tbody td{padding:7px 12px;border-bottom:1px solid #21262d;color:var(--text);white-space:nowrap;font-family:var(--mono);font-size:12.5px}
+  tbody tr:hover{background:#1a2029}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+
+  /* ===== History ===== */
+  .history{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;max-height:150px;overflow-y:auto}
+  .history h3{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
+  .hitem{font-family:var(--mono);font-size:12px;color:var(--muted);padding:5px 8px;border-radius:5px;cursor:pointer;display:flex;gap:10px;align-items:center;overflow:hidden}
+  .hitem:hover{background:var(--panel2);color:var(--text)}
+  .hitem .sql{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hitem .meta{color:var(--accent);font-size:11px;flex-shrink:0}
+
+  /* ===== AI Suggestion Card ===== */
+  .ai-card{display:none;background:linear-gradient(135deg,#2a2410,#1f1c0e);border:1px solid var(--warn);border-radius:var(--radius);padding:14px 16px;align-items:center;gap:14px}
+  .ai-card.show{display:flex}
+  .ai-card .icon{font-size:22px}
+  .ai-card .msg{flex:1;font-size:13px;color:#f0d68a}
+  .ai-card .msg b{color:#ffd75e}
+
+  /* ===== Modal ===== */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(2px)}
+  .overlay.open{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--border);border-radius:12px;width:420px;box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden;animation:pop .18s ease}
+  @keyframes pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
+  .modal .mhead{padding:18px 22px 6px;font-size:17px;font-weight:700;display:flex;gap:10px;align-items:center}
+  .modal .mbody{padding:12px 22px 20px;color:var(--muted);font-size:13.5px;line-height:1.6}
+  .modal .mactions{display:flex;gap:10px;padding:0 22px 22px}
+  .modal .mactions .btn{flex:1;justify-content:center;padding:11px}
+
+  /* toast */
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--border);border-left:4px solid var(--accent2);padding:12px 18px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none;z-index:200;font-size:13px;max-width:480px}
+  .toast.err{border-left-color:var(--danger)}
+  .toast.show{display:block}
+</style>
+</head>
+<body>
+  <header>
+    <div class="logo"><span class="mark">⚡</span>QueryPilot <small>自然语言数据库查询 · 作业演示版</small></div>
+    <div class="health"><span class="dot" id="healthDot"></span><span id="healthText">连接中…</span></div>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <h3>数据表结构</h3>
+      <div id="schemaBox"><div class="empty" style="padding:12px">加载中…</div></div>
+    </aside>
+
+    <main>
+      <!-- 自然语言输入 -->
+      <div class="nl">
+        <label>🤖 NATURAL LANGUAGE · 自然语言转 SQL</label>
+        <div class="row">
+          <input id="nlInput" placeholder="例如：查询研发部所有工资大于 15000 的员工，按工资从高到低排列" />
+          <button class="btn primary" id="nlBtn" onclick="nl2sql()">✨ 生成 SQL</button>
+        </div>
+        <div class="hint" id="nlHint">生成的 SQL 会填入下方编辑器，确认后再执行。需先在 backend/.env 配置大模型网关。</div>
+      </div>
+
+      <!-- SQL 编辑器 -->
+      <div class="editor-card">
+        <div class="card-head">
+          <span class="title">QUERY EDITOR</span>
+          <div class="actions">
+            <div class="dropdown">
+              <button class="btn success" id="execExportBtn" onclick="toggleMenu(event)">
+                ⬇ EXECUTE &amp; EXPORT <span style="font-size:10px">▾</span>
+              </button>
+              <div class="menu" id="exportMenu">
+                <button onclick="runAndExport('csv')">📄 查询并导出 CSV</button>
+                <button onclick="runAndExport('json')">🧾 查询并导出 JSON</button>
+              </div>
+            </div>
+            <button class="btn primary" onclick="runQuery(false)">▶ EXECUTE</button>
+          </div>
+        </div>
+        <textarea id="sql" spellcheck="false">SELECT emp_name, dept_id, city, salary
+FROM employees
+ORDER BY salary DESC
+LIMIT 10;</textarea>
+      </div>
+
+      <!-- AI 建议卡片 -->
+      <div class="ai-card" id="aiCard">
+        <span class="icon">💡</span>
+        <span class="msg" id="aiMsg"></span>
+        <button class="btn success" style="padding:6px 12px" onclick="exportResult('csv')">导出 CSV</button>
+        <button class="btn success" style="padding:6px 12px" onclick="exportResult('json')">导出 JSON</button>
+        <button class="btn ghost" style="padding:6px 12px" onclick="hideAi()">忽略</button>
+      </div>
+
+      <!-- 结果 -->
+      <div class="result-card">
+        <div class="statusbar" id="statusbar">
+          <span>查询结果</span>
+          <span class="chip" id="rowCount">0 行</span>
+          <span class="chip" id="elapsed">0 ms</span>
+        </div>
+        <div class="table-wrap" id="tableWrap">
+          <div class="empty">点击 ▶ EXECUTE 执行查询，或用自然语言生成 SQL</div>
+        </div>
+      </div>
+
+      <!-- 历史 -->
+      <div class="history">
+        <h3>查询历史</h3>
+        <div id="historyBox"><div class="empty" style="padding:8px">暂无历史</div></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 导出对话框（作业要求 2） -->
+  <div class="overlay" id="exportOverlay">
+    <div class="modal">
+      <div class="mhead">📤 导出查询结果</div>
+      <div class="mbody">本次查询返回 <b id="modalRows" style="color:var(--text)">0</b> 行数据。需要将它导出为 CSV 或 JSON 文件吗？</div>
+      <div class="mactions">
+        <button class="btn success" onclick="exportResult('csv')">导出 CSV</button>
+        <button class="btn success" onclick="exportResult('json')">导出 JSON</button>
+        <button class="btn ghost" onclick="closeModal()">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let lastResult=null, settings={large_dataset_threshold:10000};
+
+/* ---------- 工具 ---------- */
+function toast(msg,err=false){const t=$('toast');t.textContent=msg;t.className='toast show'+(err?' err':'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='toast',3500);}
+async function api(path,opt={}){const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opt));if(!r.ok){let d='';try{d=(await r.json()).detail||r.statusText}catch(e){d=r.statusText}throw new Error(d);}return r;}
+
+/* ---------- 初始化 ---------- */
+async function init(){
+  try{
+    const h=await (await api('/api/health')).json();
+    $('healthDot').classList.toggle('on',h.status==='ok');
+    $('healthText').textContent=h.status==='ok'?'服务正常':'服务异常';
+  }catch(e){$('healthText').textContent='服务不可用';}
+  try{settings=await (await api('/api/settings')).json();
+    if(!settings.nl2sql_enabled){$('nlHint').textContent='⚠️ NL2SQL 未启用：请先在 backend/.env 配置 OPENAI_API_KEY / OPENAI_API_BASE / OPENAI_MODEL 并重启服务。';$('nlBtn').disabled=true;$('nlBtn').style.opacity=.5;}
+  }catch(e){}
+  loadSchema(); loadHistory();
+}
+async function loadSchema(){
+  try{
+    const s=(await (await api('/api/schema')).json()).tables;
+    let html='';
+    for(const [name,cols] of Object.entries(s)){
+      html+=`<div class="tbl"><div class="tname" onclick="insertTable('${name}')"><span>${name}</span><span style="color:var(--muted);font-size:11px">${cols.length}列</span></div><div class="cols">`;
+      for(const c of cols){html+=`<div class="col"><span>${c.name}</span><span>${c.type}${c.pk?' <span class="pk">PK</span>':''}</span></div>`;}
+      html+='</div></div>';
+    }
+    $('schemaBox').innerHTML=html||'<div class="empty" style="padding:12px">无数据表</div>';
+  }catch(e){$('schemaBox').innerHTML='<div class="empty" style="padding:12px">加载失败</div>';}
+}
+function insertTable(name){const ta=$('sql');const s=`SELECT * FROM ${name} LIMIT 100;`;ta.value=s;toast(`已填入 ${name} 查询模板`);}
+async function loadHistory(){
+  try{
+    const items=(await (await api('/api/history')).json()).items;
+    $('historyBox').innerHTML=items.length?items.map(i=>`<div class="hitem" onclick="useHist(this)" data-sql="${encodeURIComponent(i.sql_text)}"><span class="sql">${escapeHtml(i.sql_text.replace(/\n/g,' '))}</span><span class="meta">${i.row_count}行 · ${i.elapsed_ms}ms</span></div>`).join(''):'<div class="empty" style="padding:8px">暂无历史</div>';
+  }catch(e){}
+}
+function useHist(el){$('sql').value=decodeURIComponent(el.dataset.sql);}
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+/* ---------- 执行查询 ---------- */
+async function runQuery(showDialog){
+  const sql=$('sql').value.trim();
+  if(!sql){toast('请先输入 SQL 语句',true);return;}
+  $('statusbar').innerHTML='<span>执行中…</span>';
+  try{
+    const res=await api('/api/query/run',{method:'POST',body:JSON.stringify({sql})});
+    lastResult=await res.json();
+    renderTable(lastResult);
+    $('rowCount').textContent=`${lastResult.row_count} 行`;
+    $('elapsed').textContent=`${lastResult.elapsed_ms} ms`;
+    loadHistory();
+    // 作业要求2：查询成功后弹出导出对话框
+    if(showDialog&&lastResult.row_count>0){openModal();}
+    // AI 建议卡片
+    if(lastResult.row_count>0){showAi();}else{hideAi();}
+  }catch(e){toast('执行失败：'+e.message,true);$('statusbar').innerHTML='<span style="color:var(--danger)">执行失败</span>';}
+}
+function renderTable(r){
+  if(!r.columns.length){$('tableWrap').innerHTML='<div class="empty">无结果</div>';return;}
+  let h='<table><thead><tr>'+r.columns.map(c=>`<th>${escapeHtml(c)}</th>`).join('')+'</tr></thead><tbody>';
+  for(const row of r.rows){h+='<tr>'+row.map(v=>`<td>${v===null?'<span style="color:var(--muted)">NULL</span>':escapeHtml(String(v))}</td>`).join('')+'</tr>';}
+  h+='</tbody></table>';
+  $('tableWrap').innerHTML=h;
+}
+
+/* ---------- 作业要求1：一键查询并导出 ---------- */
+async function runAndExport(fmt){
+  toggleMenu();
+  const sql=$('sql').value.trim();
+  if(!sql){toast('请先输入 SQL 语句',true);return;}
+  try{
+    const res=await api(`/api/query/export/${fmt}`,{method:'POST',body:JSON.stringify({sql})});
+    await download(res,fmt);
+    // 同时刷新结果表格
+    const run=await api('/api/query/run',{method:'POST',body:JSON.stringify({sql})});
+    lastResult=await run.json();renderTable(lastResult);
+    $('rowCount').textContent=`${lastResult.row_count} 行`;$('elapsed').textContent=`${lastResult.elapsed_ms} ms`;
+    loadHistory();
+    toast(`✅ 查询完成并已导出 ${fmt.toUpperCase()}`);
+  }catch(e){toast('导出失败：'+e.message,true);}
+}
+
+/* ---------- 导出当前结果 ---------- */
+async function exportResult(fmt){
+  closeModal();hideAi();
+  if(!lastResult){toast('请先执行查询',true);return;}
+  if(lastResult.row_count>settings.large_dataset_threshold){
+    if(!confirm(`数据量较大（${lastResult.row_count} 行），导出可能消耗内存和时间，确定继续吗？`))return;
+  }
+  try{
+    const res=await api(`/api/query/export/${fmt}`,{method:'POST',body:JSON.stringify({sql:lastResult.sql})});
+    await download(res,fmt);
+    toast(`✅ 已导出 ${lastResult.row_count} 行为 ${fmt.toUpperCase()}`);
+  }catch(e){toast('导出失败：'+e.message,true);}
+}
+async function download(res,fmt){
+  const blob=await res.blob();
+  const cd=res.headers.get('Content-Disposition')||'';
+  const m=cd.match(/filename="?([^";]+)"?/);
+  const name=m?m[1]:`querypilot.${fmt}`;
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+
+/* ---------- AI 建议卡片 ---------- */
+function showAi(){if(!lastResult)return;$('aiMsg').innerHTML=`查询成功，共返回 <b>${lastResult.row_count}</b> 行数据。是否需要导出为文件？`;$('aiCard').classList.add('show');}
+function hideAi(){$('aiCard').classList.remove('show');}
+
+/* ---------- 导出对话框 ---------- */
+function openModal(){if(!lastResult)return;$('modalRows').textContent=lastResult.row_count;$('exportOverlay').classList.add('open');}
+function closeModal(){$('exportOverlay').classList.remove('open');}
+$('exportOverlay').addEventListener('click',e=>{if(e.target===$('exportOverlay'))closeModal();});
+
+/* ---------- 下拉菜单 ---------- */
+function toggleMenu(e){if(e)e.stopPropagation();$('exportMenu').classList.toggle('open');}
+document.addEventListener('click',()=>$('exportMenu').classList.remove('open'));
+
+/* ---------- 作业要求3：自然语言转 SQL ---------- */
+async function nl2sql(){
+  const q=$('nlInput').value.trim();
+  if(!q){toast('请输入自然语言查询意图',true);return;}
+  $('nlBtn').disabled=true;const old=$('nlBtn').innerHTML;$('nlBtn').innerHTML='⏳ 生成中…';
+  try{
+    const r=await api('/api/nl2sql',{method:'POST',body:JSON.stringify({question:q})});
+    if(r.ok){$('sql').value=r.sql;toast('✅ SQL 已生成，请确认后执行');hideAi();}
+    else{toast('生成失败：'+r.note,true);}
+  }catch(e){toast('生成失败：'+e.message,true);}
+  finally{$('nlBtn').disabled=false;$('nlBtn').innerHTML=old;}
+}
+$('nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')nl2sql();});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')runQuery(true);});
+
+init();
+// 演示模式：URL 带 demo 参数时自动触发对应 UI 状态，便于截图/演示
+//   ?demo=1 自动执行默认查询并展示结果+AI建议卡片
+//   ?demo=2 执行查询后自动弹出"导出确认对话框"
+//   ?demo=3 展开 EXECUTE & EXPORT 下拉菜单
+(function(){
+  const mode=new URLSearchParams(location.search).get('demo');
+  if(mode==='1'){setTimeout(()=>runQuery(false),400);}
+  else if(mode==='2'){setTimeout(()=>runQuery(true),400);}
+  else if(mode==='3'){setTimeout(()=>{runQuery(false);setTimeout(()=>{$('exportMenu').classList.add('open');},600);},400);}
+})();
+</script>
+</body>
+</html>

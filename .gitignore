@@ -1,0 +1,13 @@
+# 敏感配置
+backend/.env
+
+# 运行时数据（示例库可随时用 seed_data.py 重建）
+data/*.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node
+node_modules/
